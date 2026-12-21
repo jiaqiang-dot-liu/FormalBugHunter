@@ -1,0 +1,7 @@
+# Third-party source, installed tools and run outputs stay out of the repository.
+/third_party/
+/tools/
+/runs/
+__pycache__/
+*.pyc
+.venv/

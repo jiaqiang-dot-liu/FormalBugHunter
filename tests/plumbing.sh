@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Check the loop's plumbing with tiny prompts in place of the real missions.
+# Four rounds run side by side with real Claude and Codex sessions at low effort.
+# Nothing is filed (--no-issue). Takes a few minutes.
+#
+#   bash tests/plumbing.sh
+#
+# Prints one line per case and exits with the number of failed cases.
+
+set -u
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+home="$(dirname "$here")"
+out="$home/runs/selftest/$(date +%Y%m%d-%H%M%S)"
+mkdir -p "$out"
+
+# name, hunt prompt, review prompt
+start() {
+    python3 "$home/loop.py" --rounds 1 --no-issue --hunt-effort low --review-effort low \
+        --runs-dir "$out/$1" --hunt-prompt "$here/prompts/$2.md" --review-prompt "$here/prompts/$3.md" \
+        > "$out/$1.log" 2>&1 &
+}
+start confirm hunt_finding review_confirm   # finding, confirmed, issue kept as a draft
+start resume  hunt_late    review_confirm   # no finding at first, the session is resumed
+start reject  hunt_finding review_reject    # finding, rejected, only recorded
+start leak    hunt_leak    review_confirm   # confirmed, but the text names a local path
+wait
+
+failed=0
+# name, expected state, python expression over the round's status (s) and folder (d) that must hold
+check() {
+    if python3 - "$out/$1" "$2" "$3" <<'PY'
+import json, sys
+from pathlib import Path
+runs, state, extra = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+d = next((runs / "rounds").iterdir())
+s = json.loads((d / "status.json").read_text())
+print(f"     state={s['state']} hunt_runs={len(s.get('hunt', {}).get('runs', []))} "
+      f"verdict={s.get('review', {}).get('verdict')} issue={s.get('issue')}")
+sys.exit(0 if s["state"] == state and eval(extra) else 1)
+PY
+    then echo "PASS $1"; else echo "FAIL $1 (see $out/$1.log)"; failed=$((failed + 1)); fi
+}
+check confirm confirmed_draft   '"Independent review" in (d / "issue_body.md").read_text()'
+check resume  confirmed_draft   'len(s["hunt"]["runs"]) == 2'
+check reject  rejected          'not (d / "issue_body.md").exists()'
+check leak    confirmed_blocked '"home folder" in s["issue"]["reason"]'
+echo "logs and rounds: $out"
+exit $failed
