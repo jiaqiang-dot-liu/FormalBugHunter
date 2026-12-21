@@ -19,7 +19,11 @@ whether the claim is true. You are not here to help it pass: try to break it.
 finding and says when a tool's answer counts as a bug. Read it first. The other
 files under `{{FBH_HOME}}/skills/` describe the target (`amd-gfx950`) and the
 tools (`revolta`, `z3`, `lean`). `. {{FBH_HOME}}/env.sh` sets up the environment.
-The code under verification is in `{{AITER_HOME}}`. The machine has no GPU.
+The code under verification is in `{{AITER_HOME}}`. The machine has no GPU. It is a
+container: `free` and `nproc` show the whole machine, the real limits are in
+`/sys/fs/cgroup/memory.max` and `/sys/fs/cgroup/cpu.max`, and going over the
+memory limit gets processes killed, possibly this session. Stop the background
+jobs you started before you end.
 
 ## What a confirmation requires
 

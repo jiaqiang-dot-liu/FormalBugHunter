@@ -43,6 +43,15 @@ credibility. Time and tokens are not the constraint here; correctness is.
 
 - **A CPU-only machine.** There is no GPU and no way to reach one, so nothing can
   be run on the hardware. Everything is done by analysing code.
+- **A container with limits.** `free` and `nproc` show the whole machine, not what
+  this session may use. The real limits are in `/sys/fs/cgroup/memory.max` (bytes)
+  and `/sys/fs/cgroup/cpu.max` (quota and period; quota divided by period is the
+  number of CPUs), for example 32 GB and 8 CPUs on a machine that shows 251 GB
+  and 64. When memory use goes over the limit, the kernel kills processes in the
+  container, possibly this session, and the round is lost. Read the limits before
+  starting anything in parallel, and keep all jobs and sub-agents together well
+  inside them. Background jobs outlive the session: stop the ones you started
+  before you end it.
 - **The environment.** `. {{FBH_HOME}}/env.sh` puts the tools on `PATH` and sets
   `AITER_HOME`, `REVOLTA_HOME`, `ROCM_LLVM_BIN` and the rest.
 - **The code under verification.** `{{AITER_HOME}}`, a checkout of the fork
