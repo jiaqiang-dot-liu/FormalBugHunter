@@ -14,6 +14,13 @@ bash setup/check_env.sh    # one line per check, exit code = failures
 
 `check_env.sh --quick` skips the two LLM calls and the Lean check.
 
+A replacement pod (same NFS, fresh `/root`) needs no reinstall. On 2026-12-21 the
+only step taken was the owner's `init-devbox.sh`, which sits beside the shared
+Claude Code install on NFS and wires it into the new `/root`; all twelve checks
+passed after it. A loop that was running on the old pod is gone with the pod. Its
+round keeps the state it had, and a loop started on the new pod opens the next
+round: the lock file names the machine, so a lock from another pod does not block.
+
 ## What lives where
 
 | Path | Content |

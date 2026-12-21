@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Check the loop's plumbing with tiny prompts in place of the real missions.
-# Four rounds run side by side with real Claude and Codex sessions at low effort.
+# Five rounds run side by side with real Claude and Codex sessions at low effort.
 # Nothing is filed (--no-issue). Takes a few minutes.
 #
 #   bash tests/plumbing.sh
@@ -13,16 +13,19 @@ home="$(dirname "$here")"
 out="$home/runs/selftest/$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$out"
 
-# name, hunt prompt, review prompt
+# name, hunt prompt, review prompt, then any further loop options
 start() {
+    local name=$1 hunt=$2 review=$3
+    shift 3
     python3 "$home/loop.py" --rounds 1 --no-issue --hunt-effort low --review-effort low \
-        --runs-dir "$out/$1" --hunt-prompt "$here/prompts/$2.md" --review-prompt "$here/prompts/$3.md" \
-        > "$out/$1.log" 2>&1 &
+        --runs-dir "$out/$name" --hunt-prompt "$here/prompts/$hunt.md" \
+        --review-prompt "$here/prompts/$review.md" "$@" > "$out/$name.log" 2>&1 &
 }
 start confirm hunt_finding review_confirm   # finding, confirmed, issue kept as a draft
 start resume  hunt_late    review_confirm   # no finding at first, the session is resumed
 start reject  hunt_finding review_reject    # finding, rejected, only recorded
 start leak    hunt_leak    review_confirm   # confirmed, but the text names a local path
+start budget  hunt_never   review_confirm --hunt-hours 0.03   # the time budget ends the resumes
 wait
 
 failed=0
@@ -44,5 +47,6 @@ check confirm confirmed_draft   '"Independent review" in (d / "issue_body.md").r
 check resume  confirmed_draft   'len(s["hunt"]["runs"]) == 2'
 check reject  rejected          'not (d / "issue_body.md").exists()'
 check leak    confirmed_blocked '"home folder" in s["issue"]["reason"]'
+check budget  no_finding        'len(s["hunt"]["runs"]) == 1'
 echo "logs and rounds: $out"
 exit $failed

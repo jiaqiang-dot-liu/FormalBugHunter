@@ -159,19 +159,25 @@ def hunt(rnd, args, env):
     prompt = render(Path(args.hunt_prompt).read_text(), rnd, env)
     (rnd / "hunt.prompt.md").write_text(prompt)
 
+    # One time budget for the whole hunt: the first run and every resume share it.
+    deadline = time.time() + args.hunt_hours * 3600
     session_id, runs = None, []
     for _ in range(args.max_resumes + 1):
         if runs and runs[-1]["seconds"] < 60:
             time.sleep(60)  # it ended at once, most likely the gateway; give it a moment
+        hours = (deadline - time.time()) / 3600
+        if runs and hours * 3600 < 300:  # too little left to be worth another run
+            log("  hunt time budget is used up")
+            break
         if session_id is None:
             new_id = str(uuid.uuid4())
             code, seconds = run_session(cmd + ["--session-id", new_id], prompt, log_path,
-                                        env, args.hunt_hours, rnd / "hunt.stderr")
+                                        env, hours, rnd / "hunt.stderr")
             if in_file(log_path, new_id):  # the session exists, so it can be resumed
                 session_id = new_id
         else:
             code, seconds = run_session(cmd + ["--resume", session_id], render(NUDGE, rnd, env),
-                                        log_path, env, args.hunt_hours, rnd / "hunt.stderr")
+                                        log_path, env, hours, rnd / "hunt.stderr")
         runs.append({"exit": code, "seconds": seconds})
         if has_finding(rnd):
             break
@@ -315,7 +321,8 @@ def main():
     parser.add_argument("--review-prompt", default=HOME / "prompts" / "review.md")
     parser.add_argument("--hunt-effort", default=env.get("FBH_HUNT_EFFORT", "max"))
     parser.add_argument("--review-effort", default=env.get("FBH_REVIEW_EFFORT", "max"))
-    parser.add_argument("--hunt-hours", type=float, default=24, help="time limit of one Claude session run")
+    parser.add_argument("--hunt-hours", type=float, default=12,
+                        help="time budget of the hunt in one round, resumes included")
     parser.add_argument("--review-hours", type=float, default=8, help="time limit of one Codex session")
     parser.add_argument("--max-resumes", type=int, default=3, help="times a hunt without a finding is resumed")
     parser.add_argument("--review-retries", type=int, default=1, help="times a review without a verdict is repeated")

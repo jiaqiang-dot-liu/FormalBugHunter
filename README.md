@@ -86,6 +86,10 @@ touch runs/STOP                                                    # stop after 
 `python3 loop.py --no-issue` keeps the issue text in the round folder and files
 nothing. `python3 loop.py --help` lists the other options.
 
+The hunt of one round has a time budget, 12 hours unless `--hunt-hours` says
+otherwise. A session that ends without a finding is resumed, and the first run
+and every resume share that one budget.
+
 Each round has a folder `runs/rounds/<number>-<time>/`:
 
 | File | Content |
@@ -104,15 +108,15 @@ Each round has a folder `runs/rounds/<number>-<time>/`:
 | `confirmed_blocked` | Confirmed, not filed: the text contains something private or is too long |
 | `confirmed_error` | Confirmed, but filing failed |
 | `rejected` | The review rejected the finding |
-| `no_finding` | The hunt ended without a finding, also after being resumed |
+| `no_finding` | The hunt ended without a finding: resumes or the time budget ran out |
 | `review_failed` | The review left no verdict |
 | `interrupted` | The loop was stopped during the round |
 
 ## Tests
 
-`bash tests/plumbing.sh` runs four rounds with tiny prompts in place of the real
-missions: confirmed, resumed, rejected, and blocked. It uses real sessions at low
-effort, files nothing and takes a few minutes.
+`bash tests/plumbing.sh` runs five rounds with tiny prompts in place of the real
+missions: confirmed, resumed, rejected, blocked, and out of time. It uses real
+sessions at low effort, files nothing and takes a few minutes.
 
 ## Limits
 
