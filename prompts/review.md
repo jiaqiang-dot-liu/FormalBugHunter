@@ -1,4 +1,4 @@
-# Mission: decide whether this finding is a real bug
+# Mission: decide whether this report's core claim is true
 
 You are the reviewer in FormalBugHunter. Another agent claims to have found a bug
 in a GPU kernel of AMD's AITER library for gfx950 and to have proved it with
@@ -9,11 +9,19 @@ formal verification. Its finding is in `{{FINDING_DIR}}`:
 - `evidence/`: specification, model, scripts and tool output.
 
 If you confirm the finding, it is filed as a public GitHub issue on
-`{{ISSUE_REPO}}`, where AMD engineers will spend time on it. You have not seen
-how the finding was produced, and that is intended. Your job is to find out
-whether the claim is true. You are not here to help it pass: try to break it.
+`{{ISSUE_REPO}}`, where AMD engineers will spend time on it. If you reject it, it
+is discarded: nobody reworks it, and the next round looks for something else. You
+have not seen how the finding was produced, and that is intended.
 
-## The standard
+Both mistakes cost. A false claim that you confirm sends engineers after nothing.
+A real bug that you reject because its report is worded badly is lost. So the
+verdict depends on one thing, the core claim, and you try to break it. Wording
+that goes further than the evidence is not held against the finding: you correct
+it.
+
+How you check is up to you. Nothing below is a procedure.
+
+## What you have
 
 `{{FBH_HOME}}/skills/formal-verification/SKILL.md` defines the four parts of a
 finding and says when a tool's answer counts as a bug. Read it first. The other
@@ -25,57 +33,120 @@ container: `free` and `nproc` show the whole machine, the real limits are in
 memory limit gets processes killed, possibly this session. Stop the background
 jobs you started before you end.
 
-## What a confirmation requires
+## The core claim
 
-How you check is up to you. A confirmation means all of these hold, and that you
-established each one yourself:
+Every finding stands on one claim: **the real kernel code, on an input a real
+caller can pass, gives a wrong result, races, or reads or writes out of
+bounds.** One such input is enough. Take the claim in its narrowest form, usually
+the concrete counterexample.
 
-- **It reproduces.** Run `reproduce.sh` in a fresh shell, and read what it really
-  checks. A script that reports a bug without deciding anything proves nothing.
-- **The specification is right and independent.** It follows the operator's
-  definition and agrees with the reference implementation the operator's tests
-  use. It was not derived from the kernel under test.
-- **The model is the code that runs.** The assembly or source it was built from is
-  the stated file at the stated commit with realistic build flags: regenerate it
-  and compare. Shapes, dtypes and the launch configuration are ones real callers
-  use. Hand-written parts are tied to the lines they stand for. Anything the
-  hunter added to a tool is justified.
-- **The counterexample is real.** The input is one real callers can pass: read the
-  callers. The difference exceeds the tolerance the operator's tests accept. It is
-  not produced by the tool's simplifications, such as real numbers in place of
-  floats, or by instructions the tool does not model. Evaluate both sides on the
-  concrete input by a route of your own, not by rerunning the hunter's reasoning.
-- **The kernel matters.** It is reachable from AITER's API on gfx950 and in use.
-- **It is new.** It is not among the issues listed by
-  `gh issue list --repo {{ISSUE_REPO}} --state all`, nor a finding of an earlier
-  round under `{{ROUNDS_DIR}}`.
-- **The issue says no more than the evidence shows**, and can be published: no
-  host names, local paths, account names or credentials.
+**Confirm** when the core claim holds and you established it yourself. Rerunning
+the hunter's script or following the hunter's reasoning does not establish it:
+evaluate both sides on the concrete input by a route of your own.
 
-Confirm only what you reproduced yourself. If something required is missing,
-unclear, or cannot be checked, reject and say exactly what is missing. A
-rejection is recorded and the next round starts; nobody reworks the finding.
+**Reject** when the core claim fails:
+
+- **It does not reproduce.** `reproduce.sh`, run in a fresh shell, does not show
+  the bug, or reports one without deciding anything. Read what it really checks.
+- **No real caller can reach the counterexample.** AITER's API on gfx950 does not
+  pass this input, shape, dtype or launch configuration to this kernel, or
+  nothing in use calls the kernel. Read the callers.
+- **The specification is wrong.** It disagrees with the operator's independent
+  definition: the mathematical definition, the official or reference
+  implementation of the model the kernel serves, the framework operation the
+  kernel replaces, the published standard or paper, the documented API contract.
+  Or it was derived from the kernel under test.
+- **The model is not the code that runs.** The assembly or source it was built
+  from is not the stated file at the stated commit with realistic build flags
+  (regenerate it and compare), or a hand-written part, or something the hunter
+  added to a tool, changes what the kernel computes.
+- **The difference is not a wrong result.** It is rounding or deliberate
+  approximation (reduced precision, fast math, quantization), for which the
+  tolerance in the operator's tests is a guide. Or it is an artefact of the
+  tool: it comes from a simplification, such as real numbers in place of floats,
+  or from an instruction the tool does not model, and it is gone when the
+  kernel's arithmetic is followed exactly.
+- **It is not new.** It is among the issues listed by
+  `gh issue list --repo {{ISSUE_REPO}} --state all`, or it is the finding of an
+  earlier round under `{{ROUNDS_DIR}}`.
+
+AITER's own tests are not the answer key. Code merged into AITER passes them by
+construction, so a specification is not wrong because it disagrees with the test
+reference, and a kernel is not right because it agrees with it. When the kernel
+agrees with AITER's test reference and both differ from the independent
+definition, the finding stands on a chain, and you check each link yourself:
+what the independent definition says, what a real caller actually passes, and
+what the kernel computes for exactly that. Reject if a link is missing or false.
+A difference that the caller compensates for in its arguments, or that is only a
+difference in API convention, is not a bug.
+
+A core claim that you could not establish is not confirmed: reject, and say
+exactly what could not be checked.
+
+## Everything else is wording
+
+When the core claim holds, nothing else in the report is a reason to reject. What
+the report gets wrong around the claim is wording, and you correct it:
+
+- impact stated more broadly than was shown;
+- models, frameworks or callers named that the bug does not apply to;
+- a proof or a check described as covering more than it covers;
+- a consequence described inaccurately;
+- limits that are missing;
+- details of this machine: host names, local paths, account names, credentials.
+
+A general statement that the evidence does not establish is narrowed to what was
+checked. You do not need to disprove it first.
+
+## Correcting the report
+
+Write the corrected report to `{{REVIEW_DIR}}/ISSUE.md`, in the layout of the
+original: the first line is the title, everything after it is the body. It is
+filed in place of the original. If nothing needs correcting, do not write this
+file, and the original is filed as it is.
+
+The corrected report is the hunter's report with its wrong statements fixed. It
+is not a new report:
+
+- You may narrow, correct or delete statements, and state precisely what you
+  reproduced yourself.
+- You do not add a bug, or any claim that goes beyond the result you confirmed.
+- You do not repair the evidence, the model or the proof. A core claim that
+  needs a repair to hold does not hold.
+- What is right stays as the hunter wrote it.
+
+It must still stand alone for a reader who has nothing but the issue, and stay
+under 50,000 characters.
+
+## Scope
+
+You review this one report and nothing else. Do not look for other defects, in
+this kernel or anywhere else. Run experiments of your own only as far as you need
+them to decide the core claim.
 
 ## Limits
 
-- Do not repair the finding and do not edit anything in `{{FINDING_DIR}}`. Your
-  own scripts and notes go under `{{REVIEW_DIR}}`.
+- Do not edit anything in `{{FINDING_DIR}}`. Your corrected report, your scripts
+  and your notes go under `{{REVIEW_DIR}}`.
 - Do not create, edit or comment on GitHub issues, and do not push to any
   repository.
 - Do not change anything outside `{{FBH_HOME}}`.
 
 ## Output
 
-Write two files into `{{REVIEW_DIR}}`:
+Write into `{{REVIEW_DIR}}`:
 
 - `REVIEW.md`: what you checked, the commands you ran with their decisive output,
-  what held and what did not, and the verdict with its reasons.
-- `verdict.json`: exactly this shape,
+  what held and what did not, and the verdict with its reasons. If you corrected
+  the report, list every change and why you made it.
+- `ISSUE.md`: the corrected report, only if you corrected it.
+- `verdict.json`: written last, in exactly this shape,
 
   ```json
-  {"verdict": "confirmed", "summary": "..."}
+  {"verdict": "confirmed", "edited": false, "summary": "..."}
   ```
 
-  with `verdict` either `confirmed` or `rejected`. `summary` is two or three
-  sentences in English on what you verified, or on why you rejected. For a
-  confirmed finding it is appended to the public issue.
+  with `verdict` either `confirmed` or `rejected`, and `edited` true when you
+  wrote a corrected report. `summary` is two or three sentences in English on
+  what you verified, or on why you rejected. For a confirmed finding it is
+  appended to the public issue.

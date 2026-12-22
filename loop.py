@@ -5,7 +5,8 @@ One round has three steps:
 
   1. hunt    a Claude session looks for one bug and ends when it has a finding
   2. review  a Codex session, which has not seen the hunt, tries to break it
-  3. file    a confirmed finding becomes a GitHub issue
+  3. file    a confirmed finding becomes a GitHub issue, in the reviewer's
+             wording where the reviewer had to correct the report
 
     python3 loop.py                run until a file named runs/STOP appears
     python3 loop.py --rounds 1     run one round
@@ -48,11 +49,13 @@ FOOTER = """
 ---
 *Filed automatically by FormalBugHunter, round `{round}`. Found by an AI agent
 with formal verification on a CPU-only machine, then reproduced by a second,
-independent AI agent before filing. Not yet checked by a person and not run on
-hardware.*
+independent AI agent before filing.{edited} Not yet checked by a person and not
+run on hardware.*
 
 **Independent review:** {summary}
 """
+# Goes into the footer when the issue is the reviewer's corrected text, not the hunter's.
+EDITED = " The second agent corrected the wording of this report; the text above is its version."
 
 session = None  # the agent process that is running now, if any
 
@@ -210,6 +213,7 @@ def review(rnd, args, env):
     for _ in range(args.review_retries + 1):
         if runs and runs[-1]["seconds"] < 60:
             time.sleep(60)
+        (out / "ISSUE.md").unlink(missing_ok=True)  # only the session that gives the verdict may correct the report
         code, seconds = run_session(cmd, prompt, out / "codex.log", env, args.review_hours)
         runs.append({"exit": code, "seconds": seconds})
         verdict, summary = read_verdict(out / "verdict.json")
@@ -234,11 +238,12 @@ def private_strings(env):
     return found
 
 
-def file_issue(rnd, issue_text, summary, args, env):
+def file_issue(rnd, issue_text, edited, summary, args, env):
     """Turn a confirmed finding into a GitHub issue, or into a draft when it must not be posted."""
     lines = issue_text.strip().splitlines()
     title = "[FormalBugHunter] " + lines[0].lstrip("#").strip()[:200]
-    body = "\n".join(lines[1:]).strip() + FOOTER.format(round=rnd.name, summary=summary)
+    body = "\n".join(lines[1:]).strip() + FOOTER.format(
+        round=rnd.name, edited=EDITED if edited else "", summary=summary)
     body_path = rnd / "issue_body.md"
     body_path.write_text(body)
 
@@ -297,7 +302,13 @@ def run_round(number, rounds_dir, args):
             log(f"  rejected: {status['review']['summary'][:200]}")
             return True
 
-        status["issue"] = file_issue(rnd, issue_text, status["review"]["summary"], args, env)
+        # The reviewer may have corrected the wording. Then its text is the one that is filed.
+        corrected = rnd / "review" / "ISSUE.md"
+        edited = corrected.is_file() and len(corrected.read_text(errors="replace").strip().splitlines()) > 1
+        if edited:
+            issue_text = corrected.read_text(errors="replace")
+        status["issue"] = {"text": ("review" if edited else "finding") + "/ISSUE.md",
+                           **file_issue(rnd, issue_text, edited, status["review"]["summary"], args, env)}
         save("confirmed_" + status["issue"]["state"])
         log(f"  confirmed; issue {status['issue']['state']}: "
             + status["issue"].get("url", status["issue"].get("reason", str(rnd / "issue_body.md"))))

@@ -21,9 +21,9 @@ which the kernel is wrong, found without running anything on hardware.
  │                            ├───────────▶│ session that has    ├───────────▶ issue  ───▶ a person
  │  choose a kernel           │            │ not seen the hunt   │
  │  specification S(x)        │            │                     │ rejected:
- │  model K(x) of the kernel  │            │  reruns the         │ recorded only
- │  ask a tool: K(x) = S(x)   │            │  reproduction and   │
- │  for all x in D?           │            │  tries to break it  │
+ │  model K(x) of the kernel  │            │  tries to break the │ recorded only
+ │  ask a tool: K(x) = S(x)   │            │  core claim, fixes  │
+ │  for all x in D?           │            │  wording itself     │
  │                            │            └─────────────────────┘
  │  holds or undecided:       │
  │  choose another kernel     │◀──────────── next round
@@ -32,14 +32,18 @@ which the kernel is wrong, found without running anything on hardware.
 
 - **Hunt.** One session looks for one bug. The agent chooses the kernel itself and
   works as it sees fit. It ends the session when it has a finding, and not before.
-- **Review.** A different model checks the finding from scratch: it reruns the
+- **Review.** A different model decides, from scratch, whether the finding's core
+  claim is true: the real kernel code, on an input a real caller can pass, gives
+  a wrong result, races, or reads or writes out of bounds. It reruns the
   reproduction, checks the specification and the model against the code, and
-  re-derives the counterexample by its own route.
+  re-derives the counterexample by its own route. It reviews this one report and
+  does not look for other bugs.
 - **File.** A confirmed finding is filed as an issue on the AITER fork named in
-  `env.sh`. A rejected one stays in its round folder and the next round starts.
+  `env.sh`: the hunter's text, or the reviewer's corrected version of it. A
+  rejected one stays in its round folder and the next round starts.
 
 A finding has four parts: the **specification** (what the operator must compute,
-taken from its definition and not from the kernel), the **model** (what the kernel
+taken from a definition that is independent of AITER), the **model** (what the kernel
 computes, derived as mechanically as possible, preferably from its gfx950
 assembly), the **property** that connects them, and the **evidence**: a
 counterexample from a tool and a script that reruns the check on a CPU.
@@ -54,6 +58,18 @@ counterexample from a tool and a script that reruns the check on a CPU.
 - **No input from the user.** Choosing a kernel that matters is part of the hunt.
 - **No fixed tool.** Revolta, Z3 and Lean are installed and introduced. The agent
   may use others, write its own, or extend one.
+- **AITER's tests are not the answer key.** Merged code passes them by
+  construction, so a kernel that agrees with its test reference can still be
+  wrong. The specification comes from outside AITER: the operator's mathematical
+  definition, the reference implementation of the model the kernel serves, the
+  framework operation the kernel replaces, the standard or paper, the documented
+  API contract. When the kernel and the tests agree and both differ from that
+  definition, the finding has to show the whole chain: what the definition says,
+  what a real caller passes, and what the kernel computes for it.
+- **A real bug is not rejected over wording.** The review rejects a finding only
+  when its core claim fails. A report that says more than the evidence shows is
+  corrected by the reviewer, who may narrow, correct or delete statements and
+  adds nothing of its own.
 - **Rejected findings are not reworked.** The review is recorded and the next
   round can read it.
 
@@ -94,10 +110,10 @@ Each round has a folder `runs/rounds/<number>-<time>/`:
 
 | File | Content |
 |------|---------|
-| `status.json` | Summary of the round; `state` is one of the values below |
+| `status.json` | Summary of the round; `state` is one of the values below, `issue.text` names the file that was filed |
 | `hunt.jsonl` | Everything the Claude session did, as a stream of events |
 | `finding/` | `ISSUE.md`, `reproduce.sh`, `evidence/` |
-| `review/` | `REVIEW.md`, `verdict.json`, the Codex log |
+| `review/` | `REVIEW.md`, `verdict.json`, the Codex log, and `ISSUE.md` when the reviewer corrected the report |
 | `issue_body.md` | The issue as filed, or as it would have been filed |
 
 | `state` | Meaning |
@@ -114,9 +130,11 @@ Each round has a folder `runs/rounds/<number>-<time>/`:
 
 ## Tests
 
-`bash tests/plumbing.sh` runs five rounds with tiny prompts in place of the real
-missions: confirmed, resumed, rejected, blocked, and out of time. It uses real
-sessions at low effort, files nothing and takes a few minutes.
+`bash tests/plumbing.sh` runs seven rounds with tiny prompts in place of the real
+missions: confirmed, confirmed with a report the reviewer corrected, resumed,
+rejected, blocked (once for the hunter's text, once for the reviewer's), and out
+of time. It uses real sessions at low effort, files nothing and takes a few
+minutes.
 
 ## Limits
 

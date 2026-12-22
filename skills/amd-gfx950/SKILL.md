@@ -38,9 +38,12 @@ Signals to combine; none is enough alone.
 - **Users.** Inference servers such as vLLM and SGLang call AITER on AMD GPUs, for
   example for attention, mixture of experts, GEMM and normalization. Operators on
   those paths run for every token.
-- **Tests.** `op_tests/test_*.py` hold the reference implementations (usually plain
-  PyTorch) and the tolerances the maintainers accept. They are the best source for
-  a specification, and the references run on the CPU.
+- **Tests.** `op_tests/test_*.py` show how each operator is called, with which
+  shapes and dtypes, and what the maintainers intended: a reference
+  implementation (usually plain PyTorch, so it runs on the CPU) and the
+  tolerances they accept. They are not the oracle. Merged code passes them by
+  construction, so the specification has to come from outside AITER; the
+  `formal-verification` skill says from where.
 - **History.** `git log -- <path>` shows what is being worked on. Recently changed
   kernels have had less time to be exercised; untouched ones may be stable or dead.
 

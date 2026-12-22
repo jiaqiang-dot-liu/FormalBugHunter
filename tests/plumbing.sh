@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Check the loop's plumbing with tiny prompts in place of the real missions.
-# Five rounds run side by side with real Claude and Codex sessions at low effort.
+# Seven rounds run side by side with real Claude and Codex sessions at low effort.
 # Nothing is filed (--no-issue). Takes a few minutes.
 #
 #   bash tests/plumbing.sh
@@ -22,14 +22,17 @@ start() {
         --review-prompt "$here/prompts/$review.md" "$@" > "$out/$name.log" 2>&1 &
 }
 start confirm hunt_finding review_confirm   # finding, confirmed, issue kept as a draft
+start edit    hunt_finding review_edit      # confirmed, and the reviewer corrected the report
 start resume  hunt_late    review_confirm   # no finding at first, the session is resumed
 start reject  hunt_finding review_reject    # finding, rejected, only recorded
 start leak    hunt_leak    review_confirm   # confirmed, but the text names a local path
+start editleak hunt_finding review_edit_leak   # the same, in the reviewer's corrected text
 start budget  hunt_never   review_confirm --hunt-hours 0.03   # the time budget ends the resumes
 wait
 
 failed=0
-# name, expected state, python expression over the round's status (s) and folder (d) that must hold
+# name, expected state, python expression that must hold over the round's status (s),
+# its folder (d) and the issue text it produced (body)
 check() {
     if python3 - "$out/$1" "$2" "$3" <<'PY'
 import json, sys
@@ -37,16 +40,19 @@ from pathlib import Path
 runs, state, extra = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
 d = next((runs / "rounds").iterdir())
 s = json.loads((d / "status.json").read_text())
+body = (d / "issue_body.md").read_text() if (d / "issue_body.md").exists() else ""
 print(f"     state={s['state']} hunt_runs={len(s.get('hunt', {}).get('runs', []))} "
       f"verdict={s.get('review', {}).get('verdict')} issue={s.get('issue')}")
 sys.exit(0 if s["state"] == state and eval(extra) else 1)
 PY
     then echo "PASS $1"; else echo "FAIL $1 (see $out/$1.log)"; failed=$((failed + 1)); fi
 }
-check confirm confirmed_draft   '"Independent review" in (d / "issue_body.md").read_text()'
+check confirm confirmed_draft   's["issue"]["text"] == "finding/ISSUE.md" and "Independent review" in body and "corrected the wording" not in body'
+check edit    confirmed_draft   's["issue"]["text"] == "review/ISSUE.md" and "narrowed" in s["issue"]["title"] and "corrected by the reviewer" in body and "corrected the wording" in body and "not a bug report" not in body and "not a bug report" in (d / "finding" / "ISSUE.md").read_text()'
 check resume  confirmed_draft   'len(s["hunt"]["runs"]) == 2'
 check reject  rejected          'not (d / "issue_body.md").exists()'
-check leak    confirmed_blocked '"home folder" in s["issue"]["reason"]'
+check leak    confirmed_blocked 's["issue"]["text"] == "finding/ISSUE.md" and "home folder" in s["issue"]["reason"]'
+check editleak confirmed_blocked 's["issue"]["text"] == "review/ISSUE.md" and "home folder" in s["issue"]["reason"]'
 check budget  no_finding        'len(s["hunt"]["runs"]) == 1'
 echo "logs and rounds: $out"
 exit $failed

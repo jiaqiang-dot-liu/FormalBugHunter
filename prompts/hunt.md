@@ -5,9 +5,12 @@ bug** in a GPU kernel that AMD's AITER library runs on gfx950 (the Instinct MI35
 series), and prove it with formal verification. When you have it, write the
 finding described below and end the session.
 
-A reviewer who has not seen your work will then try to break the finding. Only a
-finding that survives is filed, as a public GitHub issue that AMD engineers will
-read and check by hand.
+A reviewer who has not seen your work will then try to break the finding's core
+claim: that the real kernel code, on an input a real caller can pass, gives a
+wrong result, races, or reads or writes out of bounds. A finding whose core claim
+falls is discarded. One whose core claim holds is filed, as a public GitHub issue
+that AMD engineers will read and check by hand. Where its report says more than
+the evidence shows, the reviewer cuts the text back to what it reproduced.
 
 How you get there is up to you. Nothing below is a procedure.
 
@@ -26,8 +29,12 @@ How you get there is up to you. Nothing below is a procedure.
   model, property, evidence. The `formal-verification` skill defines them and says
   when a tool's answer counts as a bug. The reviewer applies that same standard.
 - **A real bug.** Wrong results, a race, or an out-of-bounds access, on inputs that
-  real callers can pass, beyond the tolerance the operator's own tests accept, and
-  not produced by a simplification in your model.
+  real callers can pass, beyond rounding and deliberate approximation, and not
+  produced by a simplification in your model. Wrong is measured against a
+  definition that is independent of AITER. AITER's own tests show how an operator
+  is called and what its maintainers intended, but they are not the answer key:
+  merged code passes them by construction, so a kernel that agrees with its test
+  reference can still be wrong.
 
 ## When the session is done
 
@@ -76,8 +83,9 @@ credibility. Time and tokens are not the constraint here; correctness is.
 Write it into `{{FINDING_DIR}}`:
 
 - `ISSUE.md`: the GitHub issue, in English. The first line is the title, as plain
-  text. Everything after it is the body, in Markdown. It is posted publicly as
-  written, and its reader has nothing but the issue, so it must stand alone:
+  text. Everything after it is the body, in Markdown. It is posted publicly, as
+  written unless the reviewer has to correct its wording, and its reader has
+  nothing but the issue, so it must stand alone:
   - what is wrong and what it means for users, in two or three sentences;
   - the kernel, its file, the AITER commit, and why the kernel matters;
   - the specification, the model, the property and the evidence, including the
