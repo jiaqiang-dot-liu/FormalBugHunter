@@ -88,27 +88,39 @@ credibility. Time and tokens are not the constraint here; correctness is.
 Write it into `{{FINDING_DIR}}`:
 
 - `ISSUE.md`: the GitHub issue, in English. The first line is the title, as plain
-  text. Everything after it is the body, in Markdown. It is posted publicly, as
-  written unless the reviewer has to correct its wording, and its reader has
-  nothing but the issue, so it must stand alone:
+  text. Everything after it is the body, in Markdown. Only this text is posted, by
+  itself, as written unless the reviewer has to correct it. Nothing else from this
+  round is published, and the issue carries no link to it.
+
+  Its reader is an AITER maintainer who has an AITER checkout and a gfx950 GPU,
+  and none of this round's files. From the text alone they must be able to
+  understand the bug and to check it:
   - what is wrong and what it means for users, in two or three sentences;
-  - the kernel, its file, the AITER commit, and why the kernel matters;
-  - the specification, the model, the property and the evidence, including the
-    counterexample as concrete values: the input, the expected output, the
-    kernel's output;
-  - how to reproduce it: the tools and versions needed, the reproduction script
-    and the essential specification and model files, inline;
+  - which kernel, in which file, at which AITER commit, why it matters, and how a
+    real caller reaches it;
+  - the exact input, the expected result and the actual result, with numbers;
+  - where in the code the defect is;
+  - what the formal evidence showed: the specification, the model, the property
+    and the result;
   - what was not shown: the configurations covered, the arithmetic model, the fact
     that nothing ran on hardware.
+
+  A short script that shows the bug on a real GPU through AITER's own entry point
+  is the natural way to let them check it. This machine has no GPU, so such a
+  script is derived from the CPU evidence and has not been run, and the issue has
+  to say so. Do not point at files the reader does not have, and do not paste
+  scripts that need them.
 
   Refer to files by their path inside the AITER repository. Leave out anything
   about this machine: host names, local paths, account names, credentials. Keep
   the body under 50,000 characters.
 - `reproduce.sh`: reruns the decisive check on a CPU with `bash reproduce.sh` from
   a fresh shell, prints the counterexample, and exits 0 only when the bug is
-  reproduced. It may source `env.sh` for the tools.
+  reproduced. It may source `env.sh` for the tools. It is not posted: it is for
+  the reviewer, and for the person who verifies the finding by hand on this
+  machine.
 - `evidence/`: everything the reproduction needs and the record of your own run:
-  specification, model, assembly, scripts, tool output.
+  specification, model, assembly, scripts, tool output. It is not posted either.
 
 Scratch work goes anywhere under `{{ROUND_DIR}}`.
 

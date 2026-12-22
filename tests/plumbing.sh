@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Check the loop's plumbing with tiny prompts in place of the real missions.
-# Seven rounds run side by side with real Claude and Codex sessions at low effort.
+# Eight rounds run side by side with real Claude and Codex sessions at low effort.
 # Nothing is filed (--no-issue). Takes a few minutes.
 #
 #   bash tests/plumbing.sh
@@ -28,19 +28,28 @@ start reject  hunt_finding review_reject    # finding, rejected, only recorded
 start leak    hunt_leak    review_confirm   # confirmed, but the text names a local path
 start editleak hunt_finding review_edit_leak   # the same, in the reviewer's corrected text
 start budget  hunt_never   review_confirm --hunt-hours 0.03   # the time budget ends the resumes
+start leftover hunt_leftover review_confirm   # the hunter leaves a background job behind
 wait
 
 failed=0
 # name, expected state, python expression that must hold over the round's status (s),
-# its folder (d) and the issue text it produced (body)
+# its folder (d), the issue text it produced (body), the loop's output (log) and the
+# number of processes still working in the round's folder (left)
 check() {
     if python3 - "$out/$1" "$2" "$3" <<'PY'
-import json, sys
+import json, os, sys
 from pathlib import Path
 runs, state, extra = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
 d = next((runs / "rounds").iterdir())
 s = json.loads((d / "status.json").read_text())
 body = (d / "issue_body.md").read_text() if (d / "issue_body.md").exists() else ""
+log = Path(str(runs) + ".log").read_text()
+left = 0
+for p in Path("/proc").iterdir():
+    try:
+        left += p.name.isdigit() and (os.readlink(p / "cwd") + "/").startswith(str(d) + "/")
+    except OSError:
+        pass
 print(f"     state={s['state']} hunt_runs={len(s.get('hunt', {}).get('runs', []))} "
       f"verdict={s.get('review', {}).get('verdict')} issue={s.get('issue')}")
 sys.exit(0 if s["state"] == state and eval(extra) else 1)
@@ -54,5 +63,6 @@ check reject  rejected          'not (d / "issue_body.md").exists()'
 check leak    confirmed_blocked 's["issue"]["text"] == "finding/ISSUE.md" and "home folder" in s["issue"]["reason"]'
 check editleak confirmed_blocked 's["issue"]["text"] == "review/ISSUE.md" and "home folder" in s["issue"]["reason"]'
 check budget  no_finding        'len(s["hunt"]["runs"]) == 1'
+check leftover confirmed_draft  '"left behind" in log and left == 0'
 echo "logs and rounds: $out"
 exit $failed

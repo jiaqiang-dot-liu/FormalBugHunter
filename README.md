@@ -39,8 +39,12 @@ which the kernel is wrong, found without running anything on hardware.
   re-derives the counterexample by its own route. It reviews this one report and
   does not look for other bugs.
 - **File.** A confirmed finding is filed as an issue on the AITER fork named in
-  `env.sh`: the hunter's text, or the reviewer's corrected version of it. A
-  rejected one stays in its round folder and the next round starts.
+  `env.sh`: the hunter's text, or the reviewer's corrected version of it. Only
+  that text is posted, so it has to give an AITER maintainer with a gfx950 GPU
+  everything needed to understand the bug and to check it. The reproduction
+  script and the evidence files stay in the round folder on the machine, for
+  the reviewer and for whoever verifies the finding by hand. A rejected finding
+  stays in its round folder and the next round starts.
 
 A finding has four parts: the **specification** (what the operator must compute,
 taken from a definition that is independent of AITER), the **model** (what the kernel
@@ -106,6 +110,11 @@ The hunt of one round has a time budget, 12 hours unless `--hunt-hours` says
 otherwise. A session that ends without a finding is resumed, and the first run
 and every resume share that one budget.
 
+The loop is meant to run for days by itself, so it cleans up after each round.
+Agents start background jobs and do not always stop them. When a round ends, the
+loop stops the processes that round left behind: those working in the round's
+folder or started with a path in it, and their children. It logs how many.
+
 Each round has a folder `runs/rounds/<number>-<time>/`:
 
 | File | Content |
@@ -130,11 +139,11 @@ Each round has a folder `runs/rounds/<number>-<time>/`:
 
 ## Tests
 
-`bash tests/plumbing.sh` runs seven rounds with tiny prompts in place of the real
+`bash tests/plumbing.sh` runs eight rounds with tiny prompts in place of the real
 missions: confirmed, confirmed with a report the reviewer corrected, resumed,
-rejected, blocked (once for the hunter's text, once for the reviewer's), and out
-of time. It uses real sessions at low effort, files nothing and takes a few
-minutes.
+rejected, blocked (once for the hunter's text, once for the reviewer's), out of
+time, and one where the hunter leaves a background job that the loop has to
+stop. It uses real sessions at low effort, files nothing and takes a few minutes.
 
 ## Limits
 

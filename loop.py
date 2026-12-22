@@ -103,6 +103,59 @@ def stop(process):
             continue
 
 
+def stop_leftovers(rnd):
+    """Stop what a round left running, so that the loop can go on by itself.
+
+    Agents start background jobs and do not always stop them. A leftover is a process
+    that works in the round's folder or was started with a path in it, or a child of
+    one. A process on a terminal belongs to a person and is left alone.
+    """
+    folder = str(rnd)
+    found, parent = set(), {}
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            ppid, _, _, tty = (entry / "stat").read_text().rsplit(")", 1)[1].split()[1:5]
+            cwd = os.readlink(entry / "cwd")
+            cmd = (entry / "cmdline").read_bytes().decode(errors="replace")
+        except (OSError, ValueError):
+            continue  # it ended meanwhile
+        parent[int(entry.name)] = int(ppid)
+        if tty == "0" and (folder in cmd or (cwd + "/").startswith(folder + "/")):
+            found.add(int(entry.name))
+    own, pid = set(), os.getpid()
+    while pid in parent:  # never the loop itself, nor what started it
+        own.add(pid)
+        pid = parent[pid]
+    found -= own
+    while True:  # their children too, and the children of those
+        more = {pid for pid, ppid in parent.items() if ppid in found} - found - own
+        if not more:
+            break
+        found |= more
+    if not found:
+        return
+
+    def running(pid):
+        try:
+            return (Path("/proc") / str(pid) / "stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
+        except (OSError, IndexError):
+            return False
+
+    for sig in (signal.SIGTERM, signal.SIGKILL):  # ask first, then force what is still there
+        for pid in found:
+            if running(pid):
+                try:
+                    os.kill(pid, sig)
+                except OSError:
+                    pass
+        end = time.time() + 5
+        while time.time() < end and any(running(pid) for pid in found):
+            time.sleep(0.2)
+    log(f"  stopped {len(found)} process(es) the round left behind")
+
+
 def run_session(cmd, prompt, out_path, env, hours, err_path=None):
     """Run one headless agent session with the prompt on stdin.
 
@@ -314,8 +367,13 @@ def run_round(number, rounds_dir, args):
             + status["issue"].get("url", status["issue"].get("reason", str(rnd / "issue_body.md"))))
         return status["issue"]["state"] in ("filed", "draft")
     except KeyboardInterrupt:
+        if session:
+            stop(session)
         save("interrupted")
         raise
+    finally:
+        # Only here, at the end of the round: a resumed hunt may still wait for jobs it started.
+        stop_leftovers(rnd)
 
 
 def next_number(rounds_dir):

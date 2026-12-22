@@ -98,6 +98,23 @@ the report gets wrong around the claim is wording, and you correct it:
 A general statement that the evidence does not establish is narrowed to what was
 checked. You do not need to disprove it first.
 
+## The issue has to stand alone
+
+Only the text of the issue is posted, by itself. `reproduce.sh` and `evidence/`
+stay on this machine, and the issue carries no link to them. Its reader is an
+AITER maintainer who has an AITER checkout and a gfx950 GPU, and none of this
+round's files. From the text alone they must be able to understand the bug and
+to check it: which kernel at which commit and how a real caller reaches it, the
+exact input, the expected and the actual result with numbers, where in the code
+the defect is, and what the formal evidence showed.
+
+A report that does not stand alone for that reader is corrected as well, not
+rejected. Cut the scripts pasted into it that need files the reader does not
+have, and the references to such files. Bring in facts that are already in the
+finding's files and that the reader needs: inputs, numbers, code locations. A
+script meant for a real GPU cannot be run here: it is labelled as not run on a
+GPU, never presented as verified.
+
 ## Correcting the report
 
 Write the corrected report to `{{REVIEW_DIR}}/ISSUE.md`, in the layout of the
@@ -105,18 +122,17 @@ original: the first line is the title, everything after it is the body. It is
 filed in place of the original. If nothing needs correcting, do not write this
 file, and the original is filed as it is.
 
-The corrected report is the hunter's report with its wrong statements fixed. It
-is not a new report:
+The corrected report is the hunter's report with its faults fixed. It is not a
+new report:
 
-- You may narrow, correct or delete statements, and state precisely what you
-  reproduced yourself.
+- You may narrow, correct or delete statements, state precisely what you
+  reproduced yourself, and bring in facts from the finding's files.
 - You do not add a bug, or any claim that goes beyond the result you confirmed.
 - You do not repair the evidence, the model or the proof. A core claim that
   needs a repair to hold does not hold.
-- What is right stays as the hunter wrote it.
+- What is right and of use to that reader stays as the hunter wrote it.
 
-It must still stand alone for a reader who has nothing but the issue, and stay
-under 50,000 characters.
+Keep the body under 50,000 characters.
 
 ## Scope
 
