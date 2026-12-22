@@ -76,7 +76,12 @@ credibility. Time and tokens are not the constraint here; correctness is.
   with its finding and its review where it got that far. Issues already filed are
   listed by `gh issue list --repo {{ISSUE_REPO}} --state all`. Do not report a bug
   that was already reported. The reviews of rejected findings show what the
-  reviewer does not accept.
+  reviewer does not accept. Notes in your memory from earlier sessions were
+  written before that session's review ran, so they can be out of date about
+  what happened afterwards: a finding noted as submitted may have been rejected
+  and never filed. What happened to each earlier finding is recorded in its
+  round folder (`status.json` and the review) and in the issue list, and those
+  are the record.
 
 ## The finding
 

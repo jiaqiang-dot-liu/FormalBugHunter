@@ -142,7 +142,9 @@ minutes.
   person still has to confirm.
 - Both sessions run as root without a sandbox, because neither CLI's sandbox works
   inside the pod. The pod is the only isolation boundary.
-- There is no memory across sessions beyond the round folders and the filed
-  issues, and tools an agent writes stay in its round folder.
+- Across sessions the hunter has Claude Code's built-in memory, the round folders
+  and the filed issues. Memory notes are written before a session's review, so
+  the round folders and the issue list are the record of what happened to a
+  finding. Tools an agent writes stay in its round folder.
 - The kernels AITER ships prebuilt (`hsa/gfx950/*.co`) come without source, so a
   model of them has to start from disassembly.
