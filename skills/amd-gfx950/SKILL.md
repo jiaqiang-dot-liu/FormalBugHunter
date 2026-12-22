@@ -23,6 +23,11 @@ fast, so check before relying on one.
 | Triton kernels | `aiter/ops/triton/` | Python DSL compiled through Triton's AMD backend. |
 | FlyDSL kernels | `aiter/ops/flydsl/` | Python DSL with its own compiler. |
 
+A prebuilt kernel computes what its launcher tells it to. The launcher picks the
+`.co` through the lookup table and fills the kernel's packed argument struct, for
+example `KernelArgs` in `csrc/py_itfs_cu/asm_pa.cu`. A model of such a kernel
+needs the disassembly and the argument bytes the launcher really passes.
+
 Families under `hsa/gfx950`: GEMM in several precisions (`bf16gemm`, `i8gemm`,
 `a16w8gemm`, `f4gemm`, `f6gemm`, `fp8gemm_blockscale`, ...), attention
 (`fmha_v3_fwd`, `fmha_v3_bwd`, `fmha_v4_fwd`, `mla`, and `pa` for paged
@@ -35,9 +40,20 @@ Signals to combine; none is enough alone.
 - **Reachability.** Start from the Python entry points in `aiter/` and `aiter/ops/`
   and follow them down to a kernel name. A kernel that no entry point selects on
   gfx950 is not worth the session.
-- **Users.** Inference servers such as vLLM and SGLang call AITER on AMD GPUs, for
-  example for attention, mixture of experts, GEMM and normalization. Operators on
-  those paths run for every token.
+- **Users.** Inference engines call AITER on AMD GPUs: vLLM, SGLang and AMD's own
+  ATOM, for attention, mixture of experts, GEMM and normalization. What matters
+  is the path an engine takes by itself: the backend it selects on ROCm, its
+  default flags, and the head sizes, dtypes and scales that widely deployed
+  models bring. Read the selection code in the engine's repository at a pinned
+  commit. The same AITER function can be the default route of one engine and an
+  opt-in route of another. Two examples, read from source on 2026-12-22 and to
+  be rechecked:
+  - SGLang (commit `21bfcfa5`, `python/sglang/srt/arg_groups/model_override_base.py`):
+    on AMD GPUs the default attention backend of models without MLA is `aiter`.
+  - vLLM (commit `b2cafa2a`, `_get_backend_priorities` in `vllm/platforms/rocm.py`):
+    the priority list on ROCm starts with vLLM's own `ROCM_ATTN`. The AITER
+    attention backends come after it or depend on environment switches, so
+    check which of those switches AMD's published recipes turn on.
 - **Tests.** `op_tests/test_*.py` show how each operator is called, with which
   shapes and dtypes, and what the maintainers intended: a reference
   implementation (usually plain PyTorch, so it runs on the CPU) and the
@@ -73,8 +89,9 @@ The ROCm compiler in `$ROCM_LLVM_BIN` cross-compiles; no device is needed.
 - A disassembly listing is not assembler input. Giving a prebuilt kernel to a tool
   that expects compiler output needs a conversion (labels for branch targets, the
   kernel descriptor, directives), and that conversion is then part of the model.
-- Triton and FlyDSL compile through their own pipelines. Whether they can emit
-  gfx950 code on this machine has not been tried.
+- Triton and Gluon kernels compile to gfx950 code on this machine: Triton 3.8.0
+  accepts `GPUTarget("hip", "gfx950", 64)` without a device (done in round 0004).
+  FlyDSL has not been tried.
 
 ## How a gfx950 kernel executes
 

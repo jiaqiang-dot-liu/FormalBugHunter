@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Check the loop's plumbing with tiny prompts in place of the real missions.
-# Eight rounds run side by side with real Claude and Codex sessions at low effort.
+# Nine loops run side by side with real Claude and Codex sessions at low effort.
 # Nothing is filed (--no-issue). Takes a few minutes.
 #
 #   bash tests/plumbing.sh
@@ -29,6 +29,8 @@ start leak    hunt_leak    review_confirm   # confirmed, but the text names a lo
 start editleak hunt_finding review_edit_leak   # the same, in the reviewer's corrected text
 start budget  hunt_never   review_confirm --hunt-hours 0.03   # the time budget ends the resumes
 start leftover hunt_leftover review_confirm   # the hunter leaves a background job behind
+# no round limit: the time limit of the run ends the loop; the hunt runs on the model named here
+start limit   hunt_finding review_confirm --rounds 0 --hours 0.09 --hunt-model "${FBH_TEST_HUNT_MODEL:-claude-opus-5-6}"
 wait
 
 failed=0
@@ -51,6 +53,7 @@ for p in Path("/proc").iterdir():
     except OSError:
         pass
 print(f"     state={s['state']} hunt_runs={len(s.get('hunt', {}).get('runs', []))} "
+      f"model={s.get('hunt', {}).get('model')} "
       f"verdict={s.get('review', {}).get('verdict')} issue={s.get('issue')}")
 sys.exit(0 if s["state"] == state and eval(extra) else 1)
 PY
@@ -64,5 +67,6 @@ check leak    confirmed_blocked 's["issue"]["text"] == "finding/ISSUE.md" and "h
 check editleak confirmed_blocked 's["issue"]["text"] == "review/ISSUE.md" and "home folder" in s["issue"]["reason"]'
 check budget  no_finding        'len(s["hunt"]["runs"]) == 1'
 check leftover confirmed_draft  '"left behind" in log and left == 0'
+check limit   confirmed_draft   'len(list((runs / "rounds").iterdir())) == 1 and "no new round" in log and "loop ended" in log and s["hunt"]["model"] == os.environ.get("FBH_TEST_HUNT_MODEL", "claude-opus-5-6")'
 echo "logs and rounds: $out"
 exit $failed

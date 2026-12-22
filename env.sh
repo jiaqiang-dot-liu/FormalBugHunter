@@ -23,7 +23,8 @@ export OPENAI_API_KEY="$ANTHROPIC_AUTH_TOKEN"
 export FBH_GATEWAY_USER="${FBH_GATEWAY_USER:-$(basename "$FBH_USER_HOME")}"
 
 # Models and reasoning effort. The hunt model is whatever the Claude wrapper is
-# configured with (set_env.sh); the effort is passed by loop.py.
+# configured with (set_env.sh), unless FBH_HUNT_MODEL or `loop.py --hunt-model`
+# names another; the effort is passed by loop.py.
 export FBH_CLAUDE="${FBH_CLAUDE:-$FBH_USER_HOME/.local/bin/claude}"
 export FBH_HUNT_EFFORT="${FBH_HUNT_EFFORT:-max}"
 export FBH_REVIEW_MODEL="${FBH_REVIEW_MODEL:-gpt-6.3-astra}"

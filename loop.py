@@ -10,6 +10,7 @@ One round has three steps:
 
     python3 loop.py                run until a file named runs/STOP appears
     python3 loop.py --rounds 1     run one round
+    python3 loop.py --hours 12     start no round after 12 hours
     python3 loop.py --no-issue     keep the issue text in the round folder, do not file it
 
 A round leaves everything in runs/rounds/<number>-<time>/, with status.json as
@@ -39,8 +40,8 @@ NUDGE = """\
 The session ended, but there is no finding: `{{FINDING_DIR}}/ISSUE.md` and
 `{{FINDING_DIR}}/reproduce.sh` are both required. If you have a bug with formal
 evidence, write the finding now. If you do not, the mission has not changed:
-keep going, with another kernel if this one is correct or cannot be decided,
-until you have one. Then write the finding and end the session.
+keep going, with another target if this one is correct, cannot be decided or is
+marginal, until you have one. Then write the finding and end the session.
 """
 
 # Appended to every issue, so a reader knows where it came from and how far it was checked.
@@ -75,7 +76,7 @@ def load_env():
     return env
 
 
-def render(text, rnd, env):
+def render(text, rnd, env, deadline=None):
     values = {
         "FBH_HOME": HOME,
         "AITER_HOME": env["AITER_HOME"],
@@ -85,6 +86,8 @@ def render(text, rnd, env):
         "FINDING_DIR": rnd / "finding",
         "REVIEW_DIR": rnd / "review",
     }
+    if deadline:  # when the loop ends the hunt, as the session's own clock shows it
+        values["HUNT_DEADLINE"] = datetime.datetime.fromtimestamp(deadline).astimezone().strftime("%Y-%m-%d %H:%M %Z")
     for name, value in values.items():
         text = text.replace("{{" + name + "}}", str(value))
     return text
@@ -193,18 +196,22 @@ def in_file(path, text):
 
 
 def hunt_totals(log_path):
-    cost, turns = 0.0, 0
+    """Cost and turns of all runs, and the model the session itself reported."""
+    cost, turns, model = 0.0, 0, None
     with open(log_path, errors="replace") as f:
         for line in f:
-            if '"type":"result"' not in line:
+            if '"type":"result"' not in line and '"subtype":"init"' not in line:
                 continue
             try:
                 event = json.loads(line)
             except ValueError:
                 continue
+            if event.get("type") == "system":
+                model = event.get("model") or model
+                continue
             cost += event.get("total_cost_usd") or 0
             turns += event.get("num_turns") or 0
-    return {"cost_usd": round(cost, 2), "turns": turns}
+    return {"model": model, "cost_usd": round(cost, 2), "turns": turns}
 
 
 def hunt(rnd, args, env):
@@ -212,11 +219,17 @@ def hunt(rnd, args, env):
     log_path = rnd / "hunt.jsonl"
     cmd = [env["FBH_CLAUDE"], "-p", "--dangerously-skip-permissions", "--verbose",
            "--output-format", "stream-json", "--effort", args.hunt_effort]
-    prompt = render(Path(args.hunt_prompt).read_text(), rnd, env)
-    (rnd / "hunt.prompt.md").write_text(prompt)
+    if args.hunt_model:  # otherwise the model the Claude wrapper is configured with
+        cmd += ["--model", args.hunt_model]
 
     # One time budget for the whole hunt: the first run and every resume share it.
+    # The limit of the whole run cuts it short.
     deadline = time.time() + args.hunt_hours * 3600
+    if args.deadline and args.deadline < deadline:
+        deadline = args.deadline
+        log(f"  the run's time limit leaves this hunt {(deadline - time.time()) / 3600:.1f} h")
+    prompt = render(Path(args.hunt_prompt).read_text(), rnd, env, deadline)
+    (rnd / "hunt.prompt.md").write_text(prompt)
     session_id, runs = None, []
     for _ in range(args.max_resumes + 1):
         if runs and runs[-1]["seconds"] < 60:
@@ -238,7 +251,9 @@ def hunt(rnd, args, env):
         if has_finding(rnd):
             break
         log(f"  hunt session ended without a finding (exit {code}, {seconds}s)")
-    return {"session_id": session_id, "runs": runs, **hunt_totals(log_path)}
+    # Whether the time budget ended the hunt. Then a round without a finding is a normal result.
+    out_of_time = not has_finding(rnd) and deadline - time.time() < 300
+    return {"session_id": session_id, "runs": runs, "out_of_time": out_of_time, **hunt_totals(log_path)}
 
 
 def read_verdict(path):
@@ -258,6 +273,9 @@ def review(rnd, args, env):
            "--dangerously-bypass-approvals-and-sandbox",  # its own sandbox cannot start in the pod
            "--skip-git-repo-check", "-C", str(HOME),
            "-m", env["FBH_REVIEW_MODEL"], "-c", f'model_reasoning_effort="{args.review_effort}"',
+           # The gateway drops long streams at times; Codex's five reconnects were not enough.
+           "-c", "model_providers.gateway.stream_max_retries=40",
+           "-c", "model_providers.gateway.request_max_retries=8",
            "-o", str(out / "last_message.txt"), "-"]
     prompt = render(Path(args.review_prompt).read_text(), rnd, env)
     (rnd / "review.prompt.md").write_text(prompt)
@@ -337,13 +355,17 @@ def run_round(number, rounds_dir, args):
         status["hunt"] = hunt(rnd, args, env)
         if not has_finding(rnd):
             save("no_finding")
+            if status["hunt"]["out_of_time"]:
+                log("  no finding within the time budget; round ends")
+                return True
             log("  no finding; round ends")
             return False
 
         issue_text = (rnd / "finding" / "ISSUE.md").read_text(errors="replace")
         save("reviewing")
         log(f"  finding: {issue_text.strip().splitlines()[0][:120]}")
-        log("  review")
+        log("  review" + (" (the run's time limit has passed; a finding still gets its review)"
+                          if args.deadline and time.time() >= args.deadline else ""))
         status["review"] = review(rnd, args, env)
         verdict = status["review"]["verdict"]
         if verdict is None:
@@ -385,18 +407,24 @@ def main():
     env = load_env()
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--rounds", type=int, default=0, help="number of rounds; 0 runs until stopped (default)")
+    parser.add_argument("--hours", type=float, default=0,
+                        help="time limit of the whole run; 0 is none (default). No round starts after it, "
+                             "it cuts the hunt of the last round short, and a finding still gets its review")
     parser.add_argument("--no-issue", action="store_true", help="do not file issues; keep the text in the round folder")
     parser.add_argument("--hunt-prompt", default=HOME / "prompts" / "hunt.md")
     parser.add_argument("--review-prompt", default=HOME / "prompts" / "review.md")
+    parser.add_argument("--hunt-model", default=env.get("FBH_HUNT_MODEL") or None,
+                        help="model of the Claude session; by default the one its wrapper is configured with")
     parser.add_argument("--hunt-effort", default=env.get("FBH_HUNT_EFFORT", "max"))
     parser.add_argument("--review-effort", default=env.get("FBH_REVIEW_EFFORT", "max"))
     parser.add_argument("--hunt-hours", type=float, default=12,
                         help="time budget of the hunt in one round, resumes included")
     parser.add_argument("--review-hours", type=float, default=8, help="time limit of one Codex session")
     parser.add_argument("--max-resumes", type=int, default=3, help="times a hunt without a finding is resumed")
-    parser.add_argument("--review-retries", type=int, default=1, help="times a review without a verdict is repeated")
+    parser.add_argument("--review-retries", type=int, default=3, help="times a review without a verdict is repeated")
     parser.add_argument("--runs-dir", default=HOME / "runs", help="where rounds are kept (for tests)")
     args = parser.parse_args()
+    args.deadline = time.time() + args.hours * 3600 if args.hours > 0 else None
 
     runs = Path(args.runs_dir).resolve()
     rounds_dir = runs / "rounds"
@@ -421,11 +449,17 @@ def main():
                 (runs / "STOP").unlink()
                 log("stop requested")
                 break
+            # A hunt needs time to get anywhere, so the last minutes of the limit start no round.
+            if args.deadline and args.deadline - time.time() < 300:
+                log(f"the time limit of {args.hours:g} h is reached; no new round")
+                break
             ok = run_round(next_number(rounds_dir), rounds_dir, args)
             done += 1
             failures = 0 if ok else failures + 1
             if failures and (args.rounds == 0 or done < args.rounds):
                 wait = min(3600, 60 * 2 ** (failures - 1))
+                if args.deadline:
+                    wait = max(0, min(wait, int(args.deadline - time.time())))
                 log(f"{failures} round(s) in a row broke down; waiting {wait}s")
                 time.sleep(wait)
         log("loop ended")

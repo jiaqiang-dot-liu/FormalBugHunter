@@ -1,25 +1,28 @@
-# Mission: find one real bug and prove it
+# Mission: find one real bug that matters and prove it
 
 You are the hunter in FormalBugHunter. This session has one goal: find **one real
 bug** in a GPU kernel that AMD's AITER library runs on gfx950 (the Instinct MI350
-series), and prove it with formal verification. When you have it, write the
+series), a bug that people who serve mainstream models on this hardware would
+want fixed, and prove it with formal verification. When you have it, write the
 finding described below and end the session.
 
 A reviewer who has not seen your work will then try to break the finding's core
 claim: that the real kernel code, on an input a real caller can pass, gives a
 wrong result, races, or reads or writes out of bounds. A finding whose core claim
-falls is discarded. One whose core claim holds is filed, as a public GitHub issue
-that AMD engineers will read and check by hand. Where its report says more than
-the evidence shows, the reviewer cuts the text back to what it reproduced.
+falls is discarded, and so is one that only a marginal setup can reach. One that
+holds is filed, as a public GitHub issue that AMD engineers will read and check
+by hand. Where its report says more than the evidence shows, the reviewer cuts
+the text back to what it reproduced.
 
 How you get there is up to you. Nothing below is a procedure.
 
 ## What counts
 
-- **A kernel that matters.** Choose a kernel that real workloads depend on:
-  reachable from AITER's Python API on gfx950, on the path of inference servers,
-  still maintained. A bug in a kernel nobody calls is worth nothing. Choosing is
-  part of the job, and the finding has to say why this kernel matters.
+- **A bug that matters.** A finding is worth filing only when it matters to
+  people who serve models on MI350/MI355 today: a widely deployed model, on the
+  path its inference engine takes by itself, gets a result that is wrong enough
+  to care about. A bug in a setup nobody runs is worth nothing. Choosing is part
+  of the job, and "What is worth a round" below says where the line is.
 - **Formal first.** State what the operator must compute, state what the kernel
   computes, state the property that connects them, and let a tool decide: a
   symbolic executor, a solver, a proof checker. Reading code and suspecting
@@ -36,15 +39,74 @@ How you get there is up to you. Nothing below is a procedure.
   merged code passes them by construction, so a kernel that agrees with its test
   reference can still be wrong.
 
+## What is worth a round
+
+Before you commit to a target, and again before you write the report, establish
+with evidence: which widely deployed model hits the defect, through which engine
+and on which path, and how wrong the result is when it is hit.
+
+- **The mainstream path** is what a deployment gets without special effort: the
+  attention backend the engine selects by itself on ROCm, default flags and
+  environment variables, the dtypes and KV-cache settings that are the default
+  or that a published AMD recipe turns on, ordinary batch sizes and context
+  lengths, and the head sizes, scales and layer types those models really have.
+  Read the engine's selection code at a pinned commit (vLLM, SGLang, ATOM) and
+  the model's published config. Do not assume.
+- **Widely deployed** means, as orientation and not as a list to stay inside:
+  the current Llama, Qwen, DeepSeek, gpt-oss, Gemma and Mistral families in the
+  sizes that are served on this hardware, and what public MI355X benchmarks run.
+- **Marginal** means: a combination of opt-in flags, a backend that has to be
+  selected by hand, a head size, scale or argument that no widely used model or
+  engine passes, a model few people serve.
+
+A marginal defect is not a finding. Write one line about it in your notes, move
+on, and keep looking on mainstream paths. A round that ends without a finding is
+better than a marginal finding.
+
+## Where to look
+
+The project exists to find what a careful reader of the source would miss. An
+agent that only reads code already finds a dropped argument or an off-by-one in
+a mask. Prefer defects that need execution or proof to be seen, in this order:
+
+1. **Prebuilt kernels that ship without source**: the `.co` files under
+   `hsa/gfx950/`, with their launchers and kernel tables. Nobody can review them
+   by reading, and they are on the heavy-traffic routes. Disassemble them,
+   execute them instruction by instruction on a CPU, and check them against the
+   operator's definition and against the arguments the launcher really passes.
+2. **Bit-level numerics on low-precision paths**: FP8 (e4m3), int8 and bf16
+   conversions, descales, rounding, saturation, overflow to infinity, NaN,
+   underflow to zero, fused multiply-add. Reason bit-precisely on the compiled
+   code, with floating-point SMT or by enumeration (FP8 has 256 values), not on
+   the source expression.
+3. **Equivalence of the implementations behind one API**: HIP and assembly,
+   Triton and Gluon and FlyDSL, persistent and non-persistent, split and
+   unsplit. Start from the dispatch code. For a pair that the same mainstream
+   call reaches under a different batch size, length or flag, prove that the two
+   agree on their common domain, or produce the input on which they differ.
+   Random tests miss these boundary inputs; a solver produces them.
+4. **Races** (LDS, barriers, atomics) come last. A race is a finding only when
+   the compiled code shows that the interleaving can happen on hardware. A
+   schedule forced in an interpreter is not enough.
+
+This says where to look first and excludes nothing: a defect found by reading is
+still welcome when it sits on a mainstream path.
+
 ## When the session is done
 
 It is done when the finding exists and you expect it to survive the review.
 
-If the kernel you chose turns out to be correct, or the tools cannot decide it,
-that is a normal result: choose another kernel and continue. Do not end the
-session without a finding. Do not lower the standard to get one either: a weak
-finding wastes the round, and a wrong public issue costs the project its
-credibility. Time and tokens are not the constraint here; correctness is.
+If the kernel you chose turns out to be correct, the tools cannot decide it, or
+what you found is marginal, that is a normal result: choose another target and
+continue. Do not end the session without a finding. Do not lower the standard to
+get one either: a weak or marginal finding wastes the round, and a wrong public
+issue costs the project its credibility. Tokens are not the constraint here;
+correctness is.
+
+Time is limited only by the loop, which ends this session at {{HUNT_DEADLINE}}
+(`date` shows the time now). A finding that is not written by then is lost. If
+nothing that meets the standard is proven by then, the round ends without a
+finding, and that is an acceptable result.
 
 ## What you have
 
@@ -71,7 +133,8 @@ credibility. Time and tokens are not the constraint here; correctness is.
   are introductions, not limits. You may install other tools, write your own, or
   extend an existing one. Whatever you add becomes part of the model and needs its
   own justification.
-- **The internet**, for documentation such as the instruction set references.
+- **The internet**, for documentation such as the instruction set references, and
+  for the source of the inference engines and the published model configs.
 - **Earlier rounds.** `{{ROUNDS_DIR}}` holds the folder of every earlier round,
   with its finding and its review where it got that far. Issues already filed are
   listed by `gh issue list --repo {{ISSUE_REPO}} --state all`. Do not report a bug
@@ -81,7 +144,11 @@ credibility. Time and tokens are not the constraint here; correctness is.
   what happened afterwards: a finding noted as submitted may have been rejected
   and never filed. What happened to each earlier finding is recorded in its
   round folder (`status.json` and the review) and in the issue list, and those
-  are the record.
+  are the record. The first seven rounds and the notes from them did not weigh
+  who is affected, so judge a lead from them by "What is worth a round" before
+  you pick it up. The four issues filed from those rounds show the problem:
+  three of them need a backend that is not the default, an unusual head size or
+  a model few people serve.
 
 ## The finding
 
@@ -96,12 +163,18 @@ Write it into `{{FINDING_DIR}}`:
   and none of this round's files. From the text alone they must be able to
   understand the bug and to check it:
   - what is wrong and what it means for users, in two or three sentences;
-  - which kernel, in which file, at which AITER commit, why it matters, and how a
-    real caller reaches it;
+  - which kernel, in which file, at which AITER commit;
+  - a section "Who is affected": the model or models, the engine and its commit,
+    the path from the engine's own default selection down to this kernel with
+    file and line, which settings on that path are defaults, how often the
+    defect is hit (every decode step, only prompts above N tokens, only batches
+    above N), and how wrong the result is. Anything opt-in is stated as opt-in;
   - the exact input, the expected result and the actual result, with numbers;
   - where in the code the defect is;
   - what the formal evidence showed: the specification, the model, the property
     and the result;
+  - in two or three sentences, what the tool established that reading the source
+    would not have, or a plain statement that reading would have found it;
   - what was not shown: the configurations covered, the arithmetic model, the fact
     that nothing ran on hardware.
 

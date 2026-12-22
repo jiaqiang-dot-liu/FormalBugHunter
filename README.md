@@ -30,13 +30,18 @@ which the kernel is wrong, found without running anything on hardware.
  └────────────────────────────┘
 ```
 
-- **Hunt.** One session looks for one bug. The agent chooses the kernel itself and
-  works as it sees fit. It ends the session when it has a finding, and not before.
+- **Hunt.** One session looks for one bug that matters: one that a widely
+  deployed model hits on the path its inference engine takes by itself. The
+  agent chooses the kernel itself and works as it sees fit. It ends the session
+  when it has a finding, and not before; the round's time budget ends it
+  otherwise.
 - **Review.** A different model decides, from scratch, whether the finding's core
   claim is true: the real kernel code, on an input a real caller can pass, gives
   a wrong result, races, or reads or writes out of bounds. It reruns the
   reproduction, checks the specification and the model against the code, and
-  re-derives the counterexample by its own route. It reviews this one report and
+  re-derives the counterexample by its own route. It also checks who the bug
+  affects, against the engine's code and the model's config, and rejects a
+  finding that only a marginal setup can reach. It reviews this one report and
   does not look for other bugs.
 - **File.** A confirmed finding is filed as an issue on the AITER fork named in
   `env.sh`: the hunter's text, or the reviewer's corrected version of it. Only
@@ -56,6 +61,23 @@ counterexample from a tool and a script that reruns the check on a CPU.
 
 - **Formal first.** Reading code and suspecting something is not evidence. A
   finding needs a tool's verdict that someone else can rerun.
+- **Mainstream or nothing.** A finding is worth filing only when it matters to
+  people who serve models on MI350/MI355 today. The mainstream path is what a
+  deployment gets without special effort: the backend the engine selects by
+  itself on ROCm, default flags, the dtypes that are the default or that a
+  published AMD recipe turns on, and the shapes widely deployed models really
+  have. A defect behind opt-in flags, a hand-picked backend, an unusual head
+  size or a model few people serve is marginal: the hunter notes it and moves
+  on, and the reviewer rejects it. A round without a finding is better than a
+  marginal finding. Of the four issues the first run filed, three were marginal
+  by this standard.
+- **What reading would miss.** An agent that only reads source already finds a
+  dropped argument or an off-by-one. The hunter is pointed at what needs
+  execution or proof to be seen, in this order: prebuilt kernels without source
+  (`hsa/gfx950/*.co`, with their launchers and kernel tables), bit-level
+  numerics on low-precision paths, equivalence of the implementations behind
+  one API, and last races. It is guidance on where to look first, not a filter:
+  a bug found by reading still counts when it is on a mainstream path.
 - **A light harness.** `loop.py` starts the sessions, waits for them and passes
   the result on. Everything the agents are told is in two mission texts and five
   short skills; there are no prescribed steps.
@@ -108,7 +130,34 @@ nothing. `python3 loop.py --help` lists the other options.
 
 The hunt of one round has a time budget, 12 hours unless `--hunt-hours` says
 otherwise. A session that ends without a finding is resumed, and the first run
-and every resume share that one budget.
+and every resume share that one budget. The hunter is told when its session
+ends. A hunt that runs out of time ends its round without a finding, which is a
+normal result.
+
+`--hours N` limits the whole run. No round starts after N hours (or in the last
+five minutes before), the hunt of the last round gets only the time that is
+left, and a finding written before the limit still gets its review, so the run
+can end later than N hours.
+
+`--hunt-model NAME` (or `FBH_HUNT_MODEL`) names the model of the Claude session;
+without it the session uses the model its wrapper is configured with.
+`status.json` records the model the session reported.
+
+A model that the installed Claude Code does not know gets small default limits,
+whatever the gateway serves. Checked on 2026-12-22 with Claude Code 2.1.299 and
+`claude-opus-5-6`: a 200k context window and 32k output tokens, where the
+gateway accepted 896k input tokens and a 128k output limit. The `[1m]` suffix
+gives the session the 1M window, and `CLAUDE_CODE_MAX_OUTPUT_TOKENS` sets the
+output limit it asks for:
+
+```bash
+CLAUDE_CODE_MAX_OUTPUT_TOKENS=128000 nohup setsid python3 loop.py --hours 12 \
+    --hunt-model 'claude-opus-5-6[1m]' >> runs/loop.log 2>&1 < /dev/null &
+```
+
+A review session that leaves no verdict is run again, three times unless
+`--review-retries` says otherwise, and Codex is told to reconnect more often
+than its default, because the gateway drops long streams at times.
 
 The loop is meant to run for days by itself, so it cleans up after each round.
 Agents start background jobs and do not always stop them. When a round ends, the
@@ -119,7 +168,7 @@ Each round has a folder `runs/rounds/<number>-<time>/`:
 
 | File | Content |
 |------|---------|
-| `status.json` | Summary of the round; `state` is one of the values below, `issue.text` names the file that was filed |
+| `status.json` | Summary of the round; `state` is one of the values below, `hunt.model` is the model of the hunt, `issue.text` names the file that was filed |
 | `hunt.jsonl` | Everything the Claude session did, as a stream of events |
 | `finding/` | `ISSUE.md`, `reproduce.sh`, `evidence/` |
 | `review/` | `REVIEW.md`, `verdict.json`, the Codex log, and `ISSUE.md` when the reviewer corrected the report |
@@ -139,11 +188,13 @@ Each round has a folder `runs/rounds/<number>-<time>/`:
 
 ## Tests
 
-`bash tests/plumbing.sh` runs eight rounds with tiny prompts in place of the real
+`bash tests/plumbing.sh` runs nine loops with tiny prompts in place of the real
 missions: confirmed, confirmed with a report the reviewer corrected, resumed,
 rejected, blocked (once for the hunter's text, once for the reviewer's), out of
-time, and one where the hunter leaves a background job that the loop has to
-stop. It uses real sessions at low effort, files nothing and takes a few minutes.
+time, one where the hunter leaves a background job that the loop has to stop,
+and one without a round limit that `--hours` has to end, on the model named by
+`--hunt-model`. It uses real sessions at low effort, files nothing and takes a
+few minutes.
 
 ## Limits
 
@@ -156,4 +207,8 @@ stop. It uses real sessions at low effort, files nothing and takes a few minutes
   the round folders and the issue list are the record of what happened to a
   finding. Tools an agent writes stay in its round folder.
 - The kernels AITER ships prebuilt (`hsa/gfx950/*.co`) come without source, so a
-  model of them has to start from disassembly.
+  model of them has to start from disassembly, and an interpreter the hunter
+  writes for them is part of the model and has to be justified like one.
+- Who is affected is established by reading the engines' code and the models'
+  configs. Nothing is served, so the effect on a real model's output is not
+  measured.
