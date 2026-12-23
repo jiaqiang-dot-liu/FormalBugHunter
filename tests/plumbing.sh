@@ -21,7 +21,7 @@ start() {
         --runs-dir "$out/$name" --hunt-prompt "$here/prompts/$hunt.md" \
         --review-prompt "$here/prompts/$review.md" "$@" > "$out/$name.log" 2>&1 &
 }
-start confirm hunt_finding review_confirm   # finding, confirmed, issue kept as a draft
+start confirm hunt_finding review_confirm   # finding, confirmed, issue kept as a draft; no --hunt-model
 start edit    hunt_finding review_edit      # confirmed, and the reviewer corrected the report
 start resume  hunt_late    review_confirm   # no finding at first, the session is resumed
 start reject  hunt_finding review_reject    # finding, rejected, only recorded
@@ -31,7 +31,7 @@ start budget  hunt_never   review_confirm --hunt-hours 0.03   # the time budget 
 start leftover hunt_leftover review_confirm   # the hunter leaves a background job behind
 # no round limit: the time limit of the run ends the loop (after one round, or two when the
 # sessions answer within seconds); the hunt runs on the model named here
-start limit   hunt_finding review_confirm --rounds 0 --hours 0.09 --hunt-model "${FBH_TEST_HUNT_MODEL:-claude-opus-5-6}"
+start limit   hunt_finding review_confirm --rounds 0 --hours 0.09 --hunt-model "${FBH_TEST_HUNT_MODEL:-claude-opus-5-5}"
 wait
 
 failed=0
@@ -60,7 +60,7 @@ sys.exit(0 if s["state"] == state and eval(extra) else 1)
 PY
     then echo "PASS $1"; else echo "FAIL $1 (see $out/$1.log)"; failed=$((failed + 1)); fi
 }
-check confirm confirmed_draft   's["issue"]["text"] == "finding/ISSUE.md" and "Independent review" in body and "corrected the wording" not in body'
+check confirm confirmed_draft   's["issue"]["text"] == "finding/ISSUE.md" and "Independent review" in body and "corrected the wording" not in body and s["hunt"]["model"] == os.environ.get("FBH_TEST_DEFAULT_MODEL", "claude-opus-5-5")'
 check edit    confirmed_draft   's["issue"]["text"] == "review/ISSUE.md" and "narrowed" in s["issue"]["title"] and "corrected by the reviewer" in body and "corrected the wording" in body and "not a bug report" not in body and "not a bug report" in (d / "finding" / "ISSUE.md").read_text()'
 check resume  confirmed_draft   'len(s["hunt"]["runs"]) == 2'
 check reject  rejected          'not (d / "issue_body.md").exists()'
@@ -68,6 +68,6 @@ check leak    confirmed_blocked 's["issue"]["text"] == "finding/ISSUE.md" and "h
 check editleak confirmed_blocked 's["issue"]["text"] == "review/ISSUE.md" and "home folder" in s["issue"]["reason"]'
 check budget  no_finding        'len(s["hunt"]["runs"]) == 1'
 check leftover confirmed_draft  '"left behind" in log and left == 0'
-check limit   confirmed_draft   'len(list((runs / "rounds").iterdir())) >= 1 and "no new round" in log and "loop ended" in log and s["hunt"]["model"] == os.environ.get("FBH_TEST_HUNT_MODEL", "claude-opus-5-6")'
+check limit   confirmed_draft   'len(list((runs / "rounds").iterdir())) >= 1 and "no new round" in log and "loop ended" in log and s["hunt"]["model"] == os.environ.get("FBH_TEST_HUNT_MODEL", "claude-opus-5-5")'
 echo "logs and rounds: $out"
 exit $failed

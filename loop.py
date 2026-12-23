@@ -38,10 +38,11 @@ HOME = Path(__file__).resolve().parent
 # Sent to the same Claude session when it ended without writing a finding.
 NUDGE = """\
 The session ended, but there is no finding: `{{FINDING_DIR}}/ISSUE.md` and
-`{{FINDING_DIR}}/reproduce.sh` are both required. If you have a bug with formal
-evidence, write the finding now. If you do not, the mission has not changed:
-keep going, with another target if this one is correct, cannot be decided or is
-marginal, until you have one. Then write the finding and end the session.
+`{{FINDING_DIR}}/reproduce.sh` are both required. If you have a bug that meets
+the mission's whole standard, with its formal evidence, write the finding now.
+If you do not, the mission has not changed: keep going, with another target if
+this one is correct, cannot be decided, is marginal or was shown by reading,
+until you have one. Then write the finding and end the session.
 """
 
 # Appended to every issue, so a reader knows where it came from and how far it was checked.

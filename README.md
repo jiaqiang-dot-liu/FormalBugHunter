@@ -31,7 +31,8 @@ which the kernel is wrong, found without running anything on hardware.
 ```
 
 - **Hunt.** One session looks for one bug that matters: one that a widely
-  deployed model hits on the path its inference engine takes by itself. The
+  deployed model hits on the path its inference engine takes by itself, and
+  that a formal tool showed where reading the source would not have. The
   agent chooses the kernel itself and works as it sees fit. One round, one
   bug: it ends the session as soon as one finding is complete, and does not
   stay on to look for a second one; the round's time limit ends it otherwise.
@@ -76,8 +77,12 @@ counterexample from a tool and a script that reruns the check on a CPU.
   execution or proof to be seen, in this order: prebuilt kernels without source
   (`hsa/gfx950/*.co`, with their launchers and kernel tables), bit-level
   numerics on low-precision paths, equivalence of the implementations behind
-  one API, and last races. It is guidance on where to look first, not a filter:
-  a bug found by reading still counts when it is on a mainstream path.
+  one API, and last races. The order is guidance; the kind is part of the
+  standard. A bug that reading showed and a tool only confirmed is not a
+  round's finding, whoever it affects: the hunter leaves one line about it in
+  its notes and goes on, and a round that finds nothing else ends without a
+  finding. This is the hunter's standard only. The review still confirms a
+  real bug that matters, however it was found.
 - **A light harness.** `loop.py` starts the sessions, waits for them and passes
   the result on. Everything the agents are told is in two mission texts and five
   short skills; there are no prescribed steps.
@@ -141,21 +146,18 @@ five minutes before), the hunt of the last round gets only the time that is
 left, and a finding written before the limit still gets its review, so the run
 can end later than N hours.
 
-`--hunt-model NAME` (or `FBH_HUNT_MODEL`) names the model of the Claude session;
-without it the session uses the model its wrapper is configured with.
-`status.json` records the model the session reported.
-
-A model that the installed Claude Code does not know gets small default limits,
-whatever the gateway serves. Checked on 2026-12-22 with Claude Code 2.1.299 and
-`claude-opus-5-6`: a 200k context window and 32k output tokens, where the
-gateway accepted 896k input tokens and a 128k output limit. The `[1m]` suffix
-gives the session the 1M window, and `CLAUDE_CODE_MAX_OUTPUT_TOKENS` sets the
-output limit it asks for:
+The hunt runs on the model the Claude wrapper is configured with, which is
+`claude-opus-5-5` here, and `status.json` records the model the session
+reported. A 12-hour run needs nothing else:
 
 ```bash
-CLAUDE_CODE_MAX_OUTPUT_TOKENS=128000 nohup setsid python3 loop.py --hours 12 \
-    --hunt-model 'claude-opus-5-6[1m]' >> runs/loop.log 2>&1 < /dev/null &
+nohup setsid python3 loop.py --hours 12 >> runs/loop.log 2>&1 < /dev/null &
 ```
+
+`--hunt-model NAME` (or `FBH_HUNT_MODEL`) names another model. One that the
+installed Claude Code does not know gets small default limits, whatever the
+gateway serves (seen with Claude Code 2.1.299: a 200k context window and 32k
+output tokens), so check what a session on it gets before a long run.
 
 A review session that leaves no verdict is run again, three times unless
 `--review-retries` says otherwise, and Codex is told to reconnect more often
@@ -195,8 +197,9 @@ missions: confirmed, confirmed with a report the reviewer corrected, resumed,
 rejected, blocked (once for the hunter's text, once for the reviewer's), out of
 time, one where the hunter leaves a background job that the loop has to stop,
 and one without a round limit that `--hours` has to end, on the model named by
-`--hunt-model`. It uses real sessions at low effort, files nothing and takes a
-few minutes.
+`--hunt-model`. The first case also checks that a hunt without `--hunt-model`
+ran on `claude-opus-5-5`. It uses real sessions at low effort, files nothing
+and takes a few minutes.
 
 ## Limits
 
@@ -207,6 +210,8 @@ few minutes.
 - Ending the hunt once a finding is complete is up to the hunter: the mission
   text says so and the loop does not check it. A hunter that stays on delays
   its own review until the time limit.
+- Whether a bug was shown by a tool or by reading is the hunter's own call, by
+  the test in its mission text. Neither the loop nor the review checks it.
 - Across sessions the hunter has Claude Code's built-in memory, the round folders
   and the filed issues. Memory notes are written before a session's review, so
   the round folders and the issue list are the record of what happened to a
