@@ -32,9 +32,9 @@ which the kernel is wrong, found without running anything on hardware.
 
 - **Hunt.** One session looks for one bug that matters: one that a widely
   deployed model hits on the path its inference engine takes by itself. The
-  agent chooses the kernel itself and works as it sees fit. It ends the session
-  when it has a finding, and not before; the round's time budget ends it
-  otherwise.
+  agent chooses the kernel itself and works as it sees fit. One round, one
+  bug: it ends the session as soon as one finding is complete, and does not
+  stay on to look for a second one; the round's time limit ends it otherwise.
 - **Review.** A different model decides, from scratch, whether the finding's core
   claim is true: the real kernel code, on an input a real caller can pass, gives
   a wrong result, races, or reads or writes out of bounds. It reruns the
@@ -128,11 +128,13 @@ touch runs/STOP                                                    # stop after 
 `python3 loop.py --no-issue` keeps the issue text in the round folder and files
 nothing. `python3 loop.py --help` lists the other options.
 
-The hunt of one round has a time budget, 12 hours unless `--hunt-hours` says
-otherwise. A session that ends without a finding is resumed, and the first run
-and every resume share that one budget. The hunter is told when its session
-ends. A hunt that runs out of time ends its round without a finding, which is a
-normal result.
+The hunt of one round has a time limit, 12 hours unless `--hunt-hours` says
+otherwise. It is a cap, not time to fill: the hunter is told when the loop will
+cut it off, and that it has to end its session as soon as one finding is
+complete, because the review starts only when the session ends. A session that
+ends without a finding is resumed, and the first run and every resume share
+that one limit. A hunt that runs out of time ends its round without a finding,
+which is a normal result.
 
 `--hours N` limits the whole run. No round starts after N hours (or in the last
 five minutes before), the hunt of the last round gets only the time that is
@@ -202,6 +204,9 @@ few minutes.
   person still has to confirm.
 - Both sessions run as root without a sandbox, because neither CLI's sandbox works
   inside the pod. The pod is the only isolation boundary.
+- Ending the hunt once a finding is complete is up to the hunter: the mission
+  text says so and the loop does not check it. A hunter that stays on delays
+  its own review until the time limit.
 - Across sessions the hunter has Claude Code's built-in memory, the round folders
   and the filed issues. Memory notes are written before a session's review, so
   the round folders and the issue list are the record of what happened to a

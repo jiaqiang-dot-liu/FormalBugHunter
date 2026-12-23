@@ -29,7 +29,8 @@ start leak    hunt_leak    review_confirm   # confirmed, but the text names a lo
 start editleak hunt_finding review_edit_leak   # the same, in the reviewer's corrected text
 start budget  hunt_never   review_confirm --hunt-hours 0.03   # the time budget ends the resumes
 start leftover hunt_leftover review_confirm   # the hunter leaves a background job behind
-# no round limit: the time limit of the run ends the loop; the hunt runs on the model named here
+# no round limit: the time limit of the run ends the loop (after one round, or two when the
+# sessions answer within seconds); the hunt runs on the model named here
 start limit   hunt_finding review_confirm --rounds 0 --hours 0.09 --hunt-model "${FBH_TEST_HUNT_MODEL:-claude-opus-5-6}"
 wait
 
@@ -67,6 +68,6 @@ check leak    confirmed_blocked 's["issue"]["text"] == "finding/ISSUE.md" and "h
 check editleak confirmed_blocked 's["issue"]["text"] == "review/ISSUE.md" and "home folder" in s["issue"]["reason"]'
 check budget  no_finding        'len(s["hunt"]["runs"]) == 1'
 check leftover confirmed_draft  '"left behind" in log and left == 0'
-check limit   confirmed_draft   'len(list((runs / "rounds").iterdir())) == 1 and "no new round" in log and "loop ended" in log and s["hunt"]["model"] == os.environ.get("FBH_TEST_HUNT_MODEL", "claude-opus-5-6")'
+check limit   confirmed_draft   'len(list((runs / "rounds").iterdir())) >= 1 and "no new round" in log and "loop ended" in log and s["hunt"]["model"] == os.environ.get("FBH_TEST_HUNT_MODEL", "claude-opus-5-6")'
 echo "logs and rounds: $out"
 exit $failed

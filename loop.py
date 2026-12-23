@@ -418,7 +418,8 @@ def main():
     parser.add_argument("--hunt-effort", default=env.get("FBH_HUNT_EFFORT", "max"))
     parser.add_argument("--review-effort", default=env.get("FBH_REVIEW_EFFORT", "max"))
     parser.add_argument("--hunt-hours", type=float, default=12,
-                        help="time budget of the hunt in one round, resumes included")
+                        help="time limit of the hunt in one round, resumes included; "
+                             "a hunter that has its finding ends earlier by itself")
     parser.add_argument("--review-hours", type=float, default=8, help="time limit of one Codex session")
     parser.add_argument("--max-resumes", type=int, default=3, help="times a hunt without a finding is resumed")
     parser.add_argument("--review-retries", type=int, default=3, help="times a review without a verdict is repeated")
