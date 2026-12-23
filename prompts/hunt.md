@@ -167,10 +167,14 @@ because the cap is near.
   this session may use. The real limits are in `/sys/fs/cgroup/memory.max` (bytes)
   and `/sys/fs/cgroup/cpu.max` (quota and period; quota divided by period is the
   number of CPUs), for example 32 GB and 8 CPUs on a machine that shows 251 GB
-  and 64. When memory use goes over the limit, the kernel kills processes in the
-  container, possibly this session, and the round is lost. Read the limits before
-  starting anything in parallel, and keep all jobs and sub-agents together well
-  inside them. Background jobs outlive the session: stop the ones you started
+  and 64. When memory use reaches the limit, the kernel kills every process in
+  the container at once (`/sys/fs/cgroup/memory.oom.group` is 1 on the pods used
+  so far, and there is no swap): this session, the loop and the pod are gone and
+  the round is lost. Round 11 ended that way: one run of a tool the hunter had
+  just changed grew by about 14 GB a minute and filled 96 GB in seven minutes,
+  while the session was waiting for that command to return. Read the limits
+  before starting anything in parallel, and keep all jobs and sub-agents
+  together well inside them. Background jobs outlive the session: stop the ones you started
   before you end it.
 - **The environment.** `. {{FBH_HOME}}/env.sh` puts the tools on `PATH` and sets
   `AITER_HOME`, `REVOLTA_HOME`, `ROCM_LLVM_BIN` and the rest.
