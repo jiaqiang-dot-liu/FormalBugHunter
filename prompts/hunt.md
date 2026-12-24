@@ -151,6 +151,12 @@ Do not lower the standard to get one either: a weak or marginal finding, or one
 that reading would have found, wastes the round, and a wrong public issue costs
 the project its credibility. Tokens are not the constraint here; correctness is.
 
+When the hunt is stuck, go deeper, not wider. Take a kernel that earlier rounds
+have not analysed (your memory notes say what they covered) and work on it with
+static analysis of the compiled code and with solver proofs over a class of
+inputs. Do not fall back on running random inputs through many operators in the
+emulator: that is testing, and it finds what tests find.
+
 The loop cuts the session off at {{HUNT_DEADLINE}} (`date` shows the time now).
 That is a cap for a hunt that has not got there yet, not time to fill: a
 session with a complete finding ends at once, however much of the time is
