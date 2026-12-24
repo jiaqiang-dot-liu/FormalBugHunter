@@ -198,7 +198,7 @@ def in_file(path, text):
 
 def hunt_totals(log_path):
     """Cost and turns of all runs, and the model the session itself reported."""
-    cost, turns, model = 0.0, 0, None
+    cost, last, turns, model = 0.0, 0.0, 0, None
     with open(log_path, errors="replace") as f:
         for line in f:
             if '"type":"result"' not in line and '"subtype":"init"' not in line:
@@ -209,9 +209,16 @@ def hunt_totals(log_path):
                 continue
             if event.get("type") == "system":
                 model = event.get("model") or model
-                continue
-            cost += event.get("total_cost_usd") or 0
-            turns += event.get("num_turns") or 0
+            elif event.get("type") == "result":
+                # total_cost_usd is a running total of the session: one run can report several
+                # results, and a resumed run carries the cost of the earlier runs on. So count
+                # what each result adds. A value below the last one means that the count
+                # started again from zero.
+                total = event.get("total_cost_usd")
+                if total is not None:
+                    cost += total - last if total >= last else total
+                    last = total
+                turns += event.get("num_turns") or 0  # num_turns covers one result only
     return {"model": model, "cost_usd": round(cost, 2), "turns": turns}
 
 
